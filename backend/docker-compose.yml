@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: aivoa
+      POSTGRES_USER: aivoa
+      POSTGRES_PASSWORD: aivoa
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aivoa -d aivoa"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - aivoa_postgres:/var/lib/postgresql/data
+
+volumes:
+  aivoa_postgres:

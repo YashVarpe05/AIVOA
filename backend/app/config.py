@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     environment: str = "development"
     api_prefix: str = "/api"
+    frontend_dist_dir: Path | None = None
 
     # PostgreSQL is the intended assignment database. SQLite keeps the project
     # runnable for an evaluator who has not started infrastructure yet.
@@ -57,12 +58,33 @@ class Settings(BaseSettings):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: object) -> object:
+        """Use psycopg 3 for managed PostgreSQL connection strings."""
+
+        if not isinstance(value, str):
+            return value
+        if value.startswith("postgres://"):
+            return value.replace("postgres://", "postgresql+psycopg://", 1)
+        if value.startswith("postgresql://"):
+            return value.replace("postgresql://", "postgresql+psycopg://", 1)
+        return value
+
     @field_validator("allowed_upload_extensions", mode="before")
     @classmethod
     def parse_extensions(cls, value: object) -> object:
         if isinstance(value, str) and not value.lstrip().startswith("["):
             return {item.strip().lower() for item in value.split(",") if item.strip()}
         return value
+
+    @model_validator(mode="after")
+    def require_managed_database_in_production(self) -> Settings:
+        if self.environment.lower() == "production" and self.database_url.startswith(
+            "sqlite"
+        ):
+            raise ValueError("DATABASE_URL must use PostgreSQL in production")
+        return self
 
     @property
     def llm_enabled(self) -> bool:

@@ -14,6 +14,8 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -59,10 +61,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type"],
     )
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data:; "
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        )
+        if resolved_settings.environment.lower() == "production":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
 
     def get_db(request: Request) -> Generator[Session, None, None]:
         with request.app.state.database.session() as db:
@@ -83,15 +112,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             detail=f"Copilot session '{exc.args[0]}' was not found.",
         )
 
-    @app.get("/", include_in_schema=False)
-    def root() -> dict[str, str]:
-        return {
-            "service": resolved_settings.app_name,
-            "docs": "/docs",
-            "health": "/api/health",
-        }
-
     def health_payload(db: Session, runtime_settings: Settings) -> HealthResponse:
+        db.execute(text("SELECT 1"))
         return HealthResponse(
             status="ok",
             service=runtime_settings.app_name,
@@ -251,6 +273,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             limit=limit,
             offset=offset,
         )
+
+    if resolved_settings.frontend_dist_dir is not None:
+        frontend_dist = resolved_settings.frontend_dist_dir.resolve()
+        if not frontend_dist.is_dir():
+            raise RuntimeError(
+                f"Configured frontend build directory does not exist: {frontend_dist}"
+            )
+        app.mount(
+            "/",
+            StaticFiles(directory=frontend_dist, html=True),
+            name="frontend",
+        )
+    else:
+
+        @app.get("/", include_in_schema=False)
+        def root() -> dict[str, str]:
+            return {
+                "service": resolved_settings.app_name,
+                "docs": "/docs",
+                "health": "/api/health",
+            }
 
     return app
 

@@ -122,6 +122,14 @@ Restart FastAPI. `GET /api/health` reports the database, model, and whether the 
 
 The assignment names `gemma2-9b-it`, but Groq retired that model on 8 October 2025. The project stays on Groq and defaults to the assignment's explicitly permitted context alternative, `llama-3.3-70b-versatile`; `GROQ_MODEL` remains configurable without code changes in case Groq deprecates it later. This avoids submitting a workflow that fails with a valid new token while staying literal to the requested stack. See Groq's [official deprecation history](https://console.groq.com/docs/deprecations) and [supported models](https://console.groq.com/docs/models).
 
+## Deploy to Render
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/YashVarpe05/AIVOA)
+
+The root `Dockerfile` builds React and serves the resulting assets from the same FastAPI process, so the deployed UI and `/api` share one HTTPS origin. `render.yaml` creates a free web service and a free PostgreSQL 18 database in Singapore. During the initial Blueprint setup, Render prompts for `GROQ_API_KEY`; the value is stored as a Render secret and is never committed.
+
+After deployment, verify `/api/health` reports `database: postgresql`, `ai_mode: groq`, and `model: llama-3.3-70b-versatile`. Render's free web service can take about a minute to wake after 15 minutes of inactivity, and its free PostgreSQL database expires after 30 days, so this tier is intended for assignment review rather than validated production use.
+
 ## Demo workflow
 
 Use the built-in **Try an FDF complaint** action or send the reference-video prompt:
